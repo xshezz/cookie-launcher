@@ -47,7 +47,9 @@ jobs:
         if: startsWith(matrix.platform, 'ubuntu-')
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+          # xdg-utils: ARM64 runner imajinda /usr/bin/xdg-mime yok; AppImage paketleme bunu ister.
+          # libfuse2: AppImage araclarini (linuxdeploy) calistirabilmek icin.
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xdg-utils libfuse2
 
       - name: Install frontend dependencies
         run: npm install
