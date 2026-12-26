@@ -26,6 +26,7 @@ import subprocess
 import traceback
 import http.server
 import socketserver
+import webbrowser
 from collections import OrderedDict
 from urllib.parse import urlparse, parse_qs
 
@@ -361,7 +362,20 @@ def _download_lock_for(dest_path):
 
 # NOT: Yeni bir API endpoint'i eklendiginde bu surumu ARTIR ve
 # src-tauri/src/main.rs ile src/app.js icindeki kontrolu de guncelle!
-API_VERSION = 19
+LAUNCHER_VERSION = "4.1.0"
+API_VERSION = 20
+
+# Launcher'in haber / onerilen sunucu / reklam iceriklerini cektigi site.
+# Istekler backend uzerinden yapilir; CSP yalnizca loopback'e izin verdigi
+# icin frontend dogrudan siteye baglanamaz.
+SITE_CONTENT_URL = (
+    os.environ.get("COOKIE_LAUNCHER_SITE_URL")
+    or "https://dogansite.com.tr/cookielauncher/api/public/content"
+).strip()
+SITE_CACHE_TTL = 300.0
+SITE_CACHE_RETRY_TTL = 20.0
+SITE_FETCH_TIMEOUT = 5.0
+SITE_CONTENT_MAX_BYTES = 512 * 1024
 
 # Loopback API'yi yalnizca launcher'in kendi origin'lerinden gelen isteklere ac.
 # Bu, rastgele bir web sayfasinin /api/instances/delete gibi uclari cagirmasini
@@ -952,7 +966,7 @@ def clean_minecraft_version(v):
 class ModrinthFetcher:
     BASE_URL = "https://api.modrinth.com/v2"
     HEADERS = {
-        "User-Agent": "Freesm/CookieLauncher/4.0.0 (https://github.com/cookie-launcher; support@cookielauncher.app)"
+        "User-Agent": "Freesm/CookieLauncher/4.1.0 (https://github.com/cookie-launcher; support@cookielauncher.app)"
     }
     # Arama + surum cozumleme onbellegi. OrderedDict + ust sinir ile LRU
     # davranisi uygulanir; aksi hâlde her farkli arama kalici olarak birikir
@@ -1284,6 +1298,172 @@ def inject_cookie_optimization_mods(version_str, target_mods_dir, loader="fabric
                 add_log(f"⚡ {slug} modu {clean_v} ({loader}) için henüz mevcut değil, atlandı.")
         except Exception as e:
             add_log(f"Mod enjekte uyarısı ({slug}): {e}")
+
+
+# ==================== TURBO FPS (PERFORMANS MODLARI + AYARLAR) ====================
+# Dosya adi onekleri: ayni mod farkli bir dosya adiyla zaten kuruluysa
+# ikinci bir kopya indirip cakisma olusturmamak icin kullanilir.
+FPS_BOOST_MOD_PREFIXES = {
+    "fabric-api": ("fabric-api",),
+    "sodium": ("sodium",),
+    "lithium": ("lithium",),
+    "ferrite-core": ("ferritecore", "ferrite-core"),
+    "immediatelyfast": ("immediatelyfast",),
+    "entityculling": ("entityculling",),
+    "krypton": ("krypton",),
+    "dynamic-fps": ("dynamic-fps", "dynamicfps"),
+    "c2me-fabric": ("c2me",),
+    "noisium": ("noisium",),
+    "modernfix": ("modernfix",),
+    "embeddium": ("embeddium",),
+}
+
+FPS_BOOST_FABRIC_MODS = [
+    "fabric-api",
+    "sodium",
+    "lithium",
+    "ferrite-core",
+    "immediatelyfast",
+    "entityculling",
+    "krypton",
+    "dynamic-fps",
+    "c2me-fabric",
+    "noisium",
+    "modernfix",
+]
+
+FPS_BOOST_FORGE_MODS = [
+    "embeddium",
+    "ferrite-core",
+    "modernfix",
+    "entityculling",
+]
+
+FPS_OPTIONS_OVERRIDES = {
+    "graphicsMode": "0",
+    "ao": "false",
+    "entityShadows": "false",
+    "biomeBlendRadius": "0",
+    "particles": "2",
+    "mipmapLevels": "2",
+    "renderClouds": "false",
+    "clouds": "false",
+    "enableVsync": "false",
+    "maxFps": "260",
+    "entityDistanceScaling": "0.75",
+    "simulationDistance": "6",
+    "renderDistance": "8",
+    "gamma": "100.0",
+}
+
+
+def _mods_dir_has_mod(mods_dir, slug):
+    """Mods klasorunde bu slug'a ait bir jar var mi? (dosya adi oneki ile)"""
+    prefixes = FPS_BOOST_MOD_PREFIXES.get(slug, (slug,))
+    try:
+        names = [n.lower() for n in os.listdir(mods_dir) if n.lower().endswith(".jar")]
+    except OSError:
+        return False
+    return any(name.startswith(prefix) for name in names for prefix in prefixes)
+
+
+def inject_fps_boost_mods(version_str, target_mods_dir, loader="fabric"):
+    """Turbo FPS: surumle uyumlu performans modlarini Modrinth'ten kurar.
+
+    - Fabric/Quilt: Sodium, Lithium, FerriteCore, ImmediatelyFast, EntityCulling,
+      Krypton, Dynamic FPS, C2ME, Noisium, ModernFix (+ Fabric API).
+    - Forge/NeoForge: Embeddium, FerriteCore, ModernFix, EntityCulling.
+    - Ayni mod zaten kuruluysa yeniden indirilmez; uyumlu surumu olmayan
+      modlar sessizce atlanir (oyunu bozmaz).
+    """
+    clean_v = clean_minecraft_version(version_str)
+    loader = (loader or "fabric").lower()
+    os.makedirs(target_mods_dir, exist_ok=True)
+    if loader in ("fabric", "quilt"):
+        query_loader = "fabric"
+        slugs = FPS_BOOST_FABRIC_MODS
+    elif loader in ("forge", "neoforge"):
+        query_loader = loader
+        slugs = FPS_BOOST_FORGE_MODS
+    else:
+        add_log("⚡ [TURBO FPS] Vanilla profilde performans modu kurulamaz; JVM ve ayar optimizasyonu uygulanacak.")
+        return {"installed": [], "skipped": [], "failed": []}
+
+    add_log(f"⚡ [TURBO FPS] {len(slugs)} performans modu kontrol ediliyor (MC {clean_v}, {loader})...")
+    installed, skipped, failed = [], [], []
+    for slug in slugs:
+        try:
+            if _mods_dir_has_mod(target_mods_dir, slug):
+                skipped.append(slug)
+                continue
+            info = ModrinthFetcher.get_latest_mod_jar(slug, clean_v, loader=query_loader)
+            if not info or not info.get("url"):
+                skipped.append(slug)
+                continue
+            fname = _safe_download_filename(info.get("filename"), (".jar",))
+            if not fname:
+                skipped.append(slug)
+                continue
+            dest = os.path.join(target_mods_dir, fname)
+            if os.path.exists(dest):
+                skipped.append(slug)
+                continue
+            add_log(f"📥 Turbo FPS modu indiriliyor: {fname}")
+            ModrinthFetcher.download_file(info["url"], dest, expected_size=info.get("size"))
+            installed.append(slug)
+            add_log(f"✓ Turbo FPS modu kuruldu: {fname}")
+        except Exception as e:
+            failed.append(slug)
+            add_log(f"⚠️ Turbo FPS modu atlandı ({slug}): {e}")
+    add_log(
+        f"⚡ [TURBO FPS] Özet: {len(installed)} kuruldu, {len(skipped)} zaten kurulu/uygun değil, {len(failed)} hata."
+    )
+    return {"installed": installed, "skipped": skipped, "failed": failed}
+
+
+def optimize_options_txt(game_dir, fps_boost=False):
+    """options.txt: Fullbright (gamma) + Turbo FPS performans ayarlari.
+
+    Turbo FPS acikken ilk seferde `options.txt.cl-before-turbo-fps` yedegi
+    alinir; boylece kullanici isterse eski ayarlarina donebilir.
+    """
+    try:
+        options_path = os.path.join(game_dir, "options.txt")
+        content = ""
+        if os.path.exists(options_path):
+            with open(options_path, "r", encoding="utf-8", errors="replace") as f:
+                content = f.read()
+        if fps_boost and content:
+            backup_path = options_path + ".cl-before-turbo-fps"
+            if not os.path.exists(backup_path):
+                try:
+                    with open(backup_path, "w", encoding="utf-8", newline="\n") as bf:
+                        bf.write(content)
+                    add_log("💾 options.txt yedeği alındı: options.txt.cl-before-turbo-fps")
+                except Exception as e:
+                    add_log(f"⚠️ options.txt yedeği alınamadı: {e}")
+        overrides = dict(FPS_OPTIONS_OVERRIDES) if fps_boost else {"gamma": "100.0"}
+        lines = content.splitlines()
+        seen = set()
+        new_lines = []
+        for line in lines:
+            key = line.split(":", 1)[0] if ":" in line else ""
+            if key in overrides:
+                new_lines.append(f"{key}:{overrides[key]}")
+                seen.add(key)
+            else:
+                new_lines.append(line)
+        for key, value in overrides.items():
+            if key not in seen:
+                new_lines.append(f"{key}:{value}")
+        tmp_path = options_path + ".tmp"
+        with open(tmp_path, "w", encoding="utf-8", newline="\n") as f:
+            f.write("\n".join(new_lines) + "\n")
+        os.replace(tmp_path, options_path)
+        if fps_boost:
+            add_log("⚡ Turbo FPS: options.txt performans ayarlari uygulandi (yedek: options.txt.cl-before-turbo-fps).")
+    except Exception as e:
+        add_log(f"⚠️ options.txt optimize edilemedi: {e}")
 
 
 # ==================== MODPACK (.mrpack) PROFIL KURULUMU ====================
@@ -2991,7 +3171,7 @@ def get_complete_version_manifest():
             return list(_VERSIONS_MEM_CACHE["items"])
     try:
         url = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
-        req = urllib.request.Request(url, headers={"User-Agent": "Freesm/CookieLauncher/4.0.0"})
+        req = urllib.request.Request(url, headers={"User-Agent": f"Freesm/CookieLauncher/{LAUNCHER_VERSION}"})
         # macOS'ta sistem kok sertifikalari bulunamazsa burasi patlar; certifi
         # tabanli SSL_CONTEXT ile dogru CA demeti kullanilir.
         with urllib.request.urlopen(req, timeout=8, context=SSL_CONTEXT) as resp:
@@ -3063,7 +3243,7 @@ def run_net_selftest():
         t0 = time.time()
         entry = {"name": name, "url": url}
         try:
-            r = requests.get(url, timeout=8, headers={"User-Agent": "Freesm/CookieLauncher/4.0.0"})
+            r = requests.get(url, timeout=8, headers={"User-Agent": f"Freesm/CookieLauncher/{LAUNCHER_VERSION}"})
             entry["ok"] = r.status_code == 200
             entry["http"] = r.status_code
         except Exception as e:
@@ -3075,7 +3255,7 @@ def run_net_selftest():
     # Mojang manifesti urllib ile cekiliyor: onu da ayrica test et
     urllib_entry = {"name": "urllib_piston", "url": targets[1][1]}
     try:
-        req = urllib.request.Request(targets[1][1], headers={"User-Agent": "Freesm/CookieLauncher/4.0.0"})
+        req = urllib.request.Request(targets[1][1], headers={"User-Agent": f"Freesm/CookieLauncher/{LAUNCHER_VERSION}"})
         with urllib.request.urlopen(req, timeout=8, context=SSL_CONTEXT) as resp:
             urllib_entry["ok"] = getattr(resp, "status", 200) == 200
             urllib_entry["http"] = getattr(resp, "status", 200)
@@ -3127,6 +3307,7 @@ def run_game_background_task(params):
         raw_version = str(params.get("version") or "").strip()
         loader = (params.get("loader") or "fabric").lower()
         cookie_opt = _as_bool(params.get("cookie_optimized"), True)
+        fps_boost = _as_bool(params.get("fps_boost"), False)
         try:
             ram_gb = int(params.get("ram", get_optimal_ram_allocation()))
         except (TypeError, ValueError):
@@ -3174,7 +3355,10 @@ def run_game_background_task(params):
 
         quarantine_root_mods()
 
-        add_log(f"🚀 Başlatma Talebi: Sürüm: {clean_v} | Yükleyici: {loader} | RAM: {ram_gb} GB | Optimize: {cookie_opt}")
+        add_log(
+            f"🚀 Başlatma Talebi: Sürüm: {clean_v} | Yükleyici: {loader} | RAM: {ram_gb} GB | "
+            f"Optimize: {cookie_opt} | Turbo FPS: {fps_boost}"
+        )
         add_log(f"📁 İzole Mod Klasörü: {mods_dir}")
 
         # 2. Vanilla Minecraft Dosyalarini Dogrula / Indir
@@ -3271,22 +3455,26 @@ def run_game_background_task(params):
                 progress=0.85,
             )
             inject_cookie_optimization_mods(clean_v, mods_dir, loader=loader)
-            update_state(percent=94, progress=0.94)
+            update_state(percent=90, progress=0.90)
 
-        # 6. Fullbright (Maksimum Parlaklik) Ayari
-        try:
-            options_path = os.path.join(game_dir, "options.txt")
-            if os.path.exists(options_path):
-                with open(options_path, "r", encoding="utf-8") as f:
-                    content = f.read()
-                if "gamma:" in content:
-                    content = re.sub(r"gamma:[^\n]+", "gamma:100.0", content)
-                else:
-                    content += "\ngamma:100.0\n"
-                with open(options_path, "w", encoding="utf-8") as f:
-                    f.write(content)
-        except Exception:
-            pass
+        # 5b. TURBO FPS: Performans modlari (Sodium, Lithium, ImmediatelyFast...)
+        if fps_boost:
+            update_state(
+                status="⚡ Turbo FPS modları hazırlanıyor...",
+                detail="Sodium, Lithium, FerriteCore, ImmediatelyFast ve daha fazlası kontrol ediliyor...",
+                percent=92,
+                progress=0.92,
+            )
+            try:
+                fps_summary = inject_fps_boost_mods(clean_v, mods_dir, loader=loader)
+                if fps_summary.get("installed"):
+                    add_log("⚡ Turbo FPS modları: " + ", ".join(fps_summary["installed"]))
+            except Exception as fps_err:
+                # FPS modlari opsiyoneldir; basarisizlik oyunu baslatmayi engellemez.
+                add_log(f"⚠️ Turbo FPS modları kurulamadı, oyun yine de başlatılacak: {fps_err}")
+
+        # 6. options.txt: Fullbright (gamma) + Turbo FPS performans ayarlari
+        optimize_options_txt(game_dir, fps_boost=fps_boost)
 
         # 7. JVM Argumanlari
         jvm_args = [
@@ -3313,6 +3501,11 @@ def run_game_background_task(params):
                 "-XX:SurvivorRatio=32",
             ])
 
+        # Turbo FPS: G1 ile uyumlu ek JVM bayraklari (daha az bellek baskisi)
+        if fps_boost:
+            jvm_args.append("-XX:+UseStringDeduplication")
+            add_log("⚡ Turbo FPS JVM bayrağı eklendi (UseStringDeduplication).")
+
         # Fabric loader icin mod klasorunu KESINLIKLE izole et
         if loader == "fabric":
             jvm_args.append(f"-Dfabric.modsFolder={mods_dir}")
@@ -3325,7 +3518,7 @@ def run_game_background_task(params):
             "jvmArguments": jvm_args,
             "executablePath": java_exec,
             "launcherName": "CookieLauncher",
-            "launcherVersion": "4.0.0",
+            "launcherVersion": LAUNCHER_VERSION,
         }
         if quick_play_multiplayer:
             options["quickPlayMultiplayer"] = quick_play_multiplayer
@@ -3765,6 +3958,197 @@ def write_instance_note(inst_id, content):
     return True, ""
 
 
+# ==================== SITE ICERIK KOPRUSU (HABER / SUNUCU / REKLAM) ====================
+_site_content_cache = {"time": 0.0, "fail_time": 0.0, "data": None}
+_site_content_lock = threading.Lock()
+
+
+def _site_cache_path():
+    return os.path.join(APP_DATA_DIR, "site_content_cache.json")
+
+
+def _read_site_content_disk():
+    try:
+        with open(_site_cache_path(), "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict) and (
+            isinstance(data.get("news"), list)
+            or isinstance(data.get("servers"), list)
+            or isinstance(data.get("ads"), list)
+        ):
+            return data
+    except Exception:
+        pass
+    return None
+
+
+def _write_site_content_disk(data):
+    try:
+        path = _site_cache_path()
+        tmp = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+        os.replace(tmp, path)
+    except Exception:
+        pass
+
+
+def _normalize_site_content(payload, source):
+    """Site API'sinin yanitini launcher'in bekledigi guvenli bicime indirger."""
+    if not isinstance(payload, dict):
+        return None
+    site = payload.get("site") if isinstance(payload.get("site"), dict) else {}
+    news, servers, ads, downloads = [], [], [], []
+    for item in (payload.get("news") or [])[:20]:
+        if not isinstance(item, dict):
+            continue
+        news.append({
+            "id": item.get("id"),
+            "title": str(item.get("title") or "")[:200],
+            "summary": str(item.get("summary") or "")[:500],
+            "body": str(item.get("body") or "")[:20000],
+            "image_url": str(item.get("image_url") or "")[:600],
+            "link_url": str(item.get("link_url") or "")[:600],
+            "pinned": bool(item.get("pinned")),
+            "published_at": str(item.get("published_at") or "")[:40],
+        })
+    for item in (payload.get("servers") or [])[:30]:
+        if not isinstance(item, dict):
+            continue
+        servers.append({
+            "id": item.get("id"),
+            "name": str(item.get("name") or "")[:100],
+            "address": str(item.get("address") or "")[:260],
+            "version": str(item.get("version") or "")[:60],
+            "description": str(item.get("description") or "")[:700],
+            "icon_url": str(item.get("icon_url") or "")[:600],
+            "link_url": str(item.get("link_url") or "")[:600],
+            "featured": bool(item.get("featured")),
+        })
+    for item in (payload.get("ads") or [])[:10]:
+        if not isinstance(item, dict):
+            continue
+        ads.append({
+            "id": item.get("id"),
+            "title": str(item.get("title") or "")[:160],
+            "description": str(item.get("description") or "")[:500],
+            "image_url": str(item.get("image_url") or "")[:600],
+            "cta_label": str(item.get("cta_label") or "İncele")[:40],
+            "click_url": str(item.get("click_url") or "")[:800],
+            "link_url": str(item.get("link_url") or "")[:600],
+        })
+    for item in (payload.get("downloads") or [])[:40]:
+        if not isinstance(item, dict):
+            continue
+        downloads.append({
+            "id": item.get("id"),
+            "platform": str(item.get("platform") or "")[:30],
+            "title": str(item.get("title") or "")[:120],
+            "version": str(item.get("version") or "")[:30],
+            "arch": str(item.get("arch") or "")[:20],
+            "download_url": str(item.get("download_url") or "")[:800],
+            "url": str(item.get("url") or "")[:800],
+        })
+    return {
+        "ok": True,
+        "success": True,
+        "source": source,
+        "stale": source != "network",
+        "generated_at": str(payload.get("generated_at") or ""),
+        "site": {
+            "name": str(site.get("name") or "Cookie Launcher")[:120],
+            "tagline": str(site.get("tagline") or "")[:400],
+            "announcement": str(site.get("announcement") or "")[:400],
+            "version": str(site.get("version") or LAUNCHER_VERSION)[:30],
+            "url": str(site.get("url") or "https://dogansite.com.tr/cookielauncher/")[:800],
+            "github": str(site.get("github") or "")[:600],
+            "discord": str(site.get("discord") or "")[:600],
+            "download_url": str(site.get("download_url") or site.get("url") or "")[:800],
+        },
+        "news": news,
+        "servers": servers,
+        "ads": ads,
+        "downloads": downloads,
+    }
+
+
+def fetch_site_content(force=False):
+    """Site icerigini TTL onbellegi + disk yedegi ile dondurur.
+
+    Ag hatasinda son basarili yanit (disk) `stale: true` ile dondurulur;
+    hic onbellek yoksa success=False + bos listeler doner.
+    """
+    now = time.time()
+    with _site_content_lock:
+        cached = _site_content_cache.get("data")
+        cached_at = float(_site_content_cache.get("time") or 0.0)
+        failed_at = float(_site_content_cache.get("fail_time") or 0.0)
+        if not force and cached and (now - cached_at) < SITE_CACHE_TTL:
+            return cached
+        if not force and cached and (now - failed_at) < SITE_CACHE_RETRY_TTL:
+            return cached
+
+    fresh = None
+    try:
+        req = urllib.request.Request(
+            SITE_CONTENT_URL,
+            headers={
+                "User-Agent": f"CookieLauncher/{LAUNCHER_VERSION}",
+                "Accept": "application/json",
+            },
+        )
+        with urllib.request.urlopen(req, timeout=SITE_FETCH_TIMEOUT) as resp:
+            raw = resp.read(SITE_CONTENT_MAX_BYTES + 1)
+        if len(raw) > SITE_CONTENT_MAX_BYTES:
+            raise ValueError("Site yanıtı çok büyük.")
+        payload = json.loads(raw.decode("utf-8"))
+        fresh = _normalize_site_content(payload, "network")
+        if fresh is None:
+            raise ValueError("Site yanıtı beklenen biçimde değil.")
+    except Exception as exc:
+        fresh = None
+        try:
+            log_error(f"Site içeriği alınamadı: {type(exc).__name__}: {exc}")
+        except Exception:
+            pass
+
+    with _site_content_lock:
+        if fresh is not None:
+            _site_content_cache["data"] = fresh
+            _site_content_cache["time"] = now
+            _site_content_cache["fail_time"] = 0.0
+            _write_site_content_disk(fresh)
+            return fresh
+        _site_content_cache["fail_time"] = now
+        if cached:
+            stale = dict(cached)
+            stale["stale"] = True
+            return stale
+
+    disk = _read_site_content_disk()
+    if disk is not None:
+        stale = _normalize_site_content(disk, "disk")
+        if stale is not None:
+            stale["stale"] = True
+            with _site_content_lock:
+                _site_content_cache["data"] = stale
+            return stale
+
+    return {
+        "ok": False,
+        "success": False,
+        "offline": True,
+        "stale": True,
+        "source": "none",
+        "error": "Site içeriğine şu anda ulaşılamıyor.",
+        "site": {},
+        "news": [],
+        "servers": [],
+        "ads": [],
+        "downloads": [],
+    }
+
+
 # ==================== HTTP REST API SUNUCUSU ====================
 class CookieLauncherHTTPHandler(http.server.SimpleHTTPRequestHandler):
     server_version = "CookieLauncherCore/2.0"
@@ -3925,7 +4309,7 @@ class CookieLauncherHTTPHandler(http.server.SimpleHTTPRequestHandler):
                 self.send_json({
                     "success": True,
                     "app": "CookieLauncher",
-                    "version": "4.0.0",
+                    "version": LAUNCHER_VERSION,
                     "api_version": API_VERSION,
                     "features": ["instances", "modpack", "instance_mods", "content_manage",
                                  "content_icons", "loader_versions", "net_test",
@@ -3933,8 +4317,17 @@ class CookieLauncherHTTPHandler(http.server.SimpleHTTPRequestHandler):
                                  "profile_assets", "gallery_file", "social", "social_host_relay",
                                  "social_cl1", "social_clipboard", "social_binary_handshake",
                                  "social_short_code", "social_rendezvous", "social_noise",
-                                 "social_p2p", "social_stun"],
+                                 "social_p2p", "social_stun", "site_content", "open_url",
+                                 "fps_boost", "turbo_fps", "newyear_theme"],
                 })
+                return
+
+            # 0a-2. Site icerigi (haberler, onerilen sunucular, reklamlar)
+            # Istek backend uzerinden yapilir; TTL onbellek + disk yedegi vardir.
+            if path in ("/site/content", "/site/content/"):
+                force_refresh = str(query.get("refresh", ["0"])[0]).strip().lower() in ("1", "true", "yes", "force")
+                data = fetch_site_content(force=force_refresh)
+                self.send_json(data)
                 return
 
             # 0a. Sosyal / Arkadaşlar durumu
@@ -4446,6 +4839,29 @@ class CookieLauncherHTTPHandler(http.server.SimpleHTTPRequestHandler):
                 except Exception as exc:
                     add_log(f"Sosyal API hatası ({path}): {type(exc).__name__}: {exc}")
                     self.send_json({"success": False, "error": social_error_text(str(exc))}, 200)
+                return
+
+            # 0z-2. Harici baglanti acma (Tauri'de opener eklentisi yok; CSP
+            # yalnizca loopback'e izin verdigi icin tarayici backend'den acilir)
+            if path in ("/open-url", "/open-url/"):
+                raw_url = str(body.get("url") or "").strip()
+                if not raw_url or len(raw_url) > 2048 or any(ch in raw_url for ch in ("\r", "\n", "\x00")):
+                    self.send_json({"success": False, "error": "Geçersiz bağlantı."})
+                    return
+                try:
+                    parsed_url = urlparse(raw_url)
+                    scheme_ok = parsed_url.scheme.lower() in ("http", "https")
+                except Exception:
+                    scheme_ok = False
+                    parsed_url = None
+                if not scheme_ok or not parsed_url or not parsed_url.netloc:
+                    self.send_json({"success": False, "error": "Yalnızca http:// veya https:// bağlantıları açılabilir."})
+                    return
+                try:
+                    threading.Thread(target=webbrowser.open, args=(raw_url, 2), daemon=True).start()
+                    self.send_json({"success": True, "url": raw_url})
+                except Exception as exc:
+                    self.send_json({"success": False, "error": f"Tarayıcı açılamadı: {exc}"})
                 return
 
             # 1. Non-Blocking Oyun Baslatma (ANINDA 200 OK doner!)

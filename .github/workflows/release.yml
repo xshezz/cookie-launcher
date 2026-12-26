@@ -17,6 +17,10 @@ jobs:
             target: "x86_64-pc-windows-msvc"
           - platform: "ubuntu-22.04"
             target: "x86_64-unknown-linux-gnu"
+          # Linux ARM64 (AppImage / .deb / .rpm): herkese acik depolarda ucretsiz
+          # GitHub ARM64 runner'inda yerel olarak derlenir (PyInstaller cross-compile yapamaz).
+          - platform: "ubuntu-22.04-arm"
+            target: "aarch64-unknown-linux-gnu"
           # macOS: her mimari KENDI runner'inda derlenir; cunku PyInstaller
           # cross-compile yapamaz -> Intel DMG'nin gomulu cekirdegi de Intel
           # runner'da uretilmelidir.
@@ -40,7 +44,7 @@ jobs:
           targets: ${{ matrix.target }}
 
       - name: Install dependencies (Ubuntu only)
-        if: matrix.platform == 'ubuntu-22.04'
+        if: startsWith(matrix.platform, 'ubuntu-')
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
@@ -74,9 +78,10 @@ jobs:
             Açık kaynak, hafif Minecraft başlatıcı (Tauri + Python çekirdek, GPL-3.0).
 
             **Paketler**
-            - **Windows:** Kurulum (.exe) — gömülü çekirdek sayesinde Python gerekmez
-            - **Linux:** AppImage / .deb / .rpm
+            - **Windows:** Kurulum (.exe), taşınabilir ZIP ve MSI (x64) — gömülü çekirdek sayesinde Python gerekmez
+            - **Linux:** AppImage / .deb / .rpm (x64 **ve ARM64**)
             - **macOS:** .dmg (Apple Silicon) ve .dmg (Intel) — *deneysel*
+            - **Yeni (v4.1.0):** Turbo FPS modu, açılıp kapatılabilen Yılbaşı teması, site yönetimli haberler / önerilen sunucular / reklamlar
 
             > **macOS notu:** DMG paketleri imzasız ve notarize edilmemiştir; nedeni Apple Developer
             > Program üyeliğinin (**99 $/yıl**) karşılanamamasıdır. İlk açılışta Gatekeeper

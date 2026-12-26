@@ -8566,3 +8566,662 @@ a {
   border-color: var(--amber);
   box-shadow: 0 0 0 3px var(--amber-soft);
 }
+
+/* =============================================================================
+   v4.1.0 — TURBO FPS, SİTE İÇERİĞİ (HABER / SUNUCU / REKLAM), YILBAŞI TEMASI
+   ============================================================================= */
+
+/* ---------------------------------------------- Turbo FPS + titlebar butonu ---- */
+
+.btn-newyear {
+  gap: 6px;
+  display: inline-flex;
+  align-items: center;
+  border-color: var(--line);
+  color: var(--text-2);
+}
+
+.btn-newyear svg {
+  width: 13px;
+  height: 13px;
+  flex: 0 0 13px;
+}
+
+.btn-newyear.is-active,
+.btn-newyear.is-active:hover {
+  color: #221607;
+  border-color: #f6b95c;
+  background: linear-gradient(180deg, #ffd98a, #eaa33c);
+  box-shadow: 0 2px 10px rgba(234, 163, 60, 0.28);
+}
+
+.fps-boost-row {
+  border-color: rgba(234, 163, 60, 0.26);
+  background:
+    linear-gradient(100deg, rgba(234, 163, 60, 0.1), rgba(234, 163, 60, 0.02) 62%),
+    var(--bg-2);
+}
+
+.fps-boost-row .opt-lightning {
+  background: linear-gradient(180deg, #ffd27a, #eaa33c);
+  color: #241708;
+  box-shadow: 0 2px 8px rgba(234, 163, 60, 0.25);
+}
+
+.fps-tag {
+  font-style: normal;
+  font-family: var(--mono);
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  vertical-align: middle;
+  margin-left: 4px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: var(--amber);
+  color: var(--amber-ink);
+}
+
+.fps-boost-row .opt-banner-desc code {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--text-2);
+  background: var(--bg-3);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  padding: 0 3px;
+}
+
+/* ---------------------------------------------------- play layout + scroll ---- */
+
+/* Oyun sekmesi artık site bölümünü de taşır: dikey kaydırma + sabit alt yükseklik */
+#tab-play.tab-pane.active {
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 4px;
+  scrollbar-gutter: stable;
+}
+
+#tab-play .play-layout {
+  height: auto;
+  min-height: 100%;
+  flex: 1 0 auto;
+}
+
+@media (min-width: 1001px) {
+  #tab-play .play-bottom {
+    flex: 0 0 auto;
+    height: 300px;
+    min-height: 0;
+  }
+}
+
+/* --------------------------------------------------------- site bölümü ---- */
+
+.play-site {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 2px;
+}
+
+.site-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.site-heading {
+  margin-top: 3px;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.site-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.site-head-actions .btn-quiet {
+  height: 30px;
+}
+
+.site-link-btn {
+  color: var(--amber);
+  border-color: rgba(234, 163, 60, 0.28);
+}
+
+.site-link-btn:hover {
+  color: var(--amber-2);
+  border-color: rgba(234, 163, 60, 0.5);
+}
+
+/* reklam alanı */
+.site-ad-slot {
+  display: flex;
+  flex-direction: column;
+}
+
+.site-ad-slot[hidden] {
+  display: none !important;
+}
+
+.site-ad {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 12px;
+  border: 1px solid rgba(234, 163, 60, 0.26);
+  border-radius: var(--radius);
+  background:
+    linear-gradient(100deg, rgba(234, 163, 60, 0.11), rgba(234, 163, 60, 0.02) 58%),
+    var(--bg-1);
+  box-shadow: var(--bevel);
+}
+
+.site-ad-img {
+  width: 128px;
+  height: 66px;
+  flex: 0 0 128px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--bg-2);
+}
+
+.site-ad-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.site-ad-label {
+  font-family: var(--mono);
+  font-size: 8.5px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--amber);
+}
+
+.site-ad-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.site-ad-desc {
+  font-size: 11.5px;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.site-ad-cta {
+  flex: 0 0 auto;
+  height: 30px !important;
+  padding: 0 14px !important;
+}
+
+/* haber + sunucu ızgarası */
+.site-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.site-panel {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 13px 14px 12px;
+}
+
+.site-panel-head {
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 0;
+}
+
+.site-panel-head .btn-quiet {
+  height: 26px;
+  padding: 0 8px;
+  flex: 0 0 auto;
+}
+
+.site-news-list,
+.site-server-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.site-empty {
+  padding: 16px 10px;
+  text-align: center;
+  font-size: 11.5px;
+  color: var(--text-3);
+  border: 1px dashed var(--line-2);
+  border-radius: 6px;
+}
+
+/* haber satırları */
+.site-news-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px;
+  text-align: left;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: var(--bg-2);
+  color: inherit;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.site-news-item:hover {
+  border-color: var(--line-2);
+  background: var(--bg-3);
+}
+
+.site-news-item.is-pinned {
+  border-color: rgba(234, 163, 60, 0.22);
+}
+
+.site-news-thumb {
+  width: 54px;
+  height: 42px;
+  flex: 0 0 54px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--bg-3);
+  color: var(--amber);
+}
+
+.site-news-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.site-news-thumb.is-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.site-news-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.site-news-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--mono);
+  font-size: 8.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.site-news-meta:empty {
+  display: none;
+}
+
+.site-pin {
+  font-style: normal;
+  padding: 0 4px;
+  border: 1px solid rgba(234, 163, 60, 0.35);
+  border-radius: 3px;
+  background: var(--amber-soft);
+  color: var(--amber);
+  font-size: 8px;
+}
+
+.site-news-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.site-news-summary {
+  font-size: 11px;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.site-news-arrow {
+  flex: 0 0 auto;
+  font-size: 13px;
+  color: var(--text-4);
+  transition: color 0.15s ease;
+}
+
+.site-news-item:hover .site-news-arrow {
+  color: var(--amber);
+}
+
+/* sunucu satırları */
+.site-server-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg-2);
+}
+
+.site-server-item.is-featured {
+  border-color: rgba(234, 163, 60, 0.3);
+  background:
+    linear-gradient(100deg, rgba(234, 163, 60, 0.07), rgba(234, 163, 60, 0.01) 62%),
+    var(--bg-2);
+}
+
+.site-server-icon {
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg-3);
+  color: var(--amber);
+  font-family: var(--pixel);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.site-server-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.site-server-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.site-server-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.site-server-top strong {
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.site-tag {
+  flex: 0 0 auto;
+  font-style: normal;
+  font-family: var(--mono);
+  font-size: 8.5px;
+  padding: 1px 5px;
+  border: 1px solid var(--line-2);
+  border-radius: 3px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.site-tag-gold {
+  color: var(--amber);
+  border-color: rgba(234, 163, 60, 0.35);
+  background: var(--amber-soft);
+}
+
+.site-server-desc {
+  font-size: 11px;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.site-server-desc:empty {
+  display: none;
+}
+
+.site-server-address {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--amber-2);
+  background: transparent;
+  padding: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.site-server-actions {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 5px;
+}
+
+.site-btn {
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--line-2);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-2);
+  font-family: var(--sans);
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.site-btn:hover {
+  border-color: var(--text-4);
+  background: var(--bg-3);
+  color: var(--text);
+}
+
+.site-btn-primary {
+  border-color: var(--amber);
+  background: var(--amber);
+  color: var(--amber-ink);
+}
+
+.site-btn-primary:hover {
+  border-color: var(--amber-2);
+  background: var(--amber-2);
+  color: var(--amber-ink);
+}
+
+/* ------------------------------------------------------- yılbaşı teması ---- */
+
+#newyearSnow {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+
+#newyearSnow.is-active {
+  opacity: 1;
+}
+
+html[data-theme="newyear"] {
+  --bg: #070b16;
+  --bg-1: #0c1322;
+  --bg-2: #111a2e;
+  --bg-3: #18243d;
+  --bg-4: #20304f;
+  --line: #1f2c47;
+  --line-2: #2d3e60;
+  --text: #f6efe1;
+  --text-2: #c9d2e3;
+  --text-3: #8f9db8;
+  --text-4: #62718f;
+  --amber: #f2c14e;
+  --amber-2: #ffd978;
+  --amber-soft: rgba(242, 193, 78, 0.13);
+  --amber-ink: #221607;
+  --green: #f2c14e;
+  --green-ink: #221607;
+  --red: #e26a5c;
+  --red-soft: rgba(226, 106, 92, 0.14);
+  --blue: #9dc0ff;
+  --paper: #f7ecd8;
+  --paper-2: #d9cdbb;
+  --launch: #f2b64f;
+  --launch-2: #ffd27a;
+  --launch-ink: #1e1407;
+  --bevel: inset 0 1px 0 rgba(246, 239, 225, 0.06), inset 0 -1px 0 rgba(0, 0, 0, 0.35);
+}
+
+html[data-theme="newyear"] body {
+  background:
+    radial-gradient(1000px 460px at 78% -10%, rgba(242, 193, 78, 0.11), transparent 62%),
+    radial-gradient(760px 440px at 4% 108%, rgba(127, 214, 168, 0.07), transparent 60%),
+    var(--bg);
+}
+
+html[data-theme="newyear"] .titlebar,
+html[data-theme="newyear"] .rail,
+html[data-theme="newyear"] .statusbar {
+  background: #0a1120;
+}
+
+html[data-theme="newyear"] .titlebar {
+  position: relative;
+}
+
+html[data-theme="newyear"] .titlebar::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  pointer-events: none;
+  background: linear-gradient(90deg, #d64545, #f2c14e 30%, #7fd6a8 55%, #f2c14e 78%, #d64545);
+  opacity: 0.7;
+}
+
+html[data-theme="newyear"] .hero-panel {
+  background:
+    radial-gradient(540px 320px at 84% 40%, rgba(242, 193, 78, 0.17), transparent 70%),
+    radial-gradient(420px 280px at 10% 112%, rgba(127, 214, 168, 0.09), transparent 70%),
+    linear-gradient(rgba(246, 239, 225, 0.022) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(246, 239, 225, 0.022) 1px, transparent 1px),
+    linear-gradient(135deg, #121c31 0%, #080d19 100%);
+  background-size: auto, auto, 16px 16px, 16px 16px, auto;
+  box-shadow: inset 0 0 0 1px rgba(246, 239, 225, 0.07), 0 8px 24px rgba(0, 0, 0, 0.3);
+}
+
+html[data-theme="newyear"] .hero-panel::before {
+  background:
+    linear-gradient(90deg, rgba(9, 14, 26, 0.92) 0%, rgba(9, 14, 26, 0.6) 45%, rgba(9, 14, 26, 0) 74%),
+    linear-gradient(0deg, rgba(9, 14, 26, 0.84) 0%, rgba(9, 14, 26, 0) 42%);
+}
+
+html[data-theme="newyear"] .site-news-item,
+html[data-theme="newyear"] .site-server-item,
+html[data-theme="newyear"] .quick-action {
+  background-color: var(--bg-2);
+}
+
+html[data-theme="newyear"] .site-server-item.is-featured {
+  background:
+    linear-gradient(100deg, rgba(242, 193, 78, 0.09), rgba(242, 193, 78, 0.01) 62%),
+    var(--bg-2);
+}
+
+html[data-theme="newyear"] .status-dot,
+html[data-theme="newyear"] .rail-mark {
+  filter: drop-shadow(0 0 6px rgba(242, 193, 78, 0.45));
+}
+
+/* responsive */
+@media (max-width: 1100px) {
+  .site-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 1000px) {
+  #tab-play.tab-pane.active {
+    height: auto;
+    min-height: 100%;
+    overflow-y: visible;
+    padding-right: 0;
+    scrollbar-gutter: auto;
+  }
+
+  #tab-play .play-layout {
+    flex: 0 0 auto;
+  }
+}
+
+@media (max-width: 900px) {
+  .site-server-item {
+    flex-wrap: wrap;
+  }
+
+  .site-server-actions {
+    width: 100%;
+    padding-left: 46px;
+  }
+
+  .site-server-actions .site-btn {
+    flex: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #newyearSnow {
+    transition: none;
+  }
+}

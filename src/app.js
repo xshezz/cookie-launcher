@@ -11,7 +11,13 @@ const state = {
   selectedVersion: localStorage.getItem("cl_version") || "",
   loader: localStorage.getItem("cl_loader") || "fabric",
   cookieOptimize: localStorage.getItem("cl_optimize") !== "false",
+  fpsBoost: localStorage.getItem("cl_fps_boost") !== "false",
   ram: parseInt(localStorage.getItem("cl_ram") || "4"),
+
+  // Site içeriği (haberler / önerilen sunucular / reklamlar)
+  siteData: null,
+  siteUrl: "",
+  siteLoading: false,
 
   // Sürüm Verileri
   versions: [],
@@ -274,7 +280,7 @@ async function detectApiBase() {
       if (res.ok) {
         const data = await res.json();
         // Eski/stale backend süreçlerini atla: yalnızca güncel API sürümü kabul
-        if (data && Number(data.api_version) >= 19) {
+        if (data && Number(data.api_version) >= 20) {
           API_BASE = `http://127.0.0.1:${port}`;
           updateApiStatusText();
           return true;
@@ -299,6 +305,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   try {
     await detectApiBase();
     initUI();
+    initTheme();
     setupEventListeners();
     loadVersions().catch(() => {});
     await loadInstances();
@@ -308,6 +315,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     setupTauriWindowControls();
     initProfileDetailScreen();
     initSocialUI();
+    loadSiteContent(false).catch(() => {});
   } catch (err) {
     console.error("Başlatma hatası:", err);
     showToast("Launcher başlatılırken bir hata oluştu.", "error");
@@ -335,6 +343,9 @@ function initUI() {
 
   const optToggle = document.getElementById("cookieOptimizeToggle");
   if (optToggle) optToggle.checked = state.cookieOptimize;
+
+  const fpsToggle = document.getElementById("fpsBoostToggle");
+  if (fpsToggle) fpsToggle.checked = state.fpsBoost;
 
   const ramSlider = document.getElementById("ramSlider");
   if (ramSlider) ramSlider.value = state.ram;
@@ -683,6 +694,37 @@ function setupEventListeners() {
       showToast(state.cookieOptimize ? " Optimize motoru devrede!" : "Vanilla moduna geçildi.", "info");
     });
   }
+
+  // Turbo FPS Toggle
+  const fpsToggle = document.getElementById("fpsBoostToggle");
+  if (fpsToggle) {
+    fpsToggle.addEventListener("change", (e) => {
+      state.fpsBoost = e.target.checked;
+      localStorage.setItem("cl_fps_boost", state.fpsBoost ? "true" : "false");
+      showToast(
+        state.fpsBoost
+          ? "Turbo FPS açıldı: performans modları ve optimize ayarlar başlatmada uygulanacak."
+          : "Turbo FPS kapatıldı.",
+        "info"
+      );
+    });
+  }
+
+  // Yılbaşı Teması Toggle
+  const btnNewYear = document.getElementById("btnNewYearTheme");
+  if (btnNewYear) {
+    btnNewYear.addEventListener("click", () => applyNewYearTheme(!newYearEnabled, true));
+  }
+
+  // Site içeriği eylemleri
+  const btnRefreshSite = document.getElementById("btnRefreshSite");
+  if (btnRefreshSite) btnRefreshSite.addEventListener("click", () => loadSiteContent(true));
+  const btnOpenSite = document.getElementById("btnOpenSite");
+  if (btnOpenSite) btnOpenSite.addEventListener("click", () => openExternalUrl(state.siteUrl || SITE_FALLBACK_URL));
+  const btnAllNews = document.getElementById("btnAllNews");
+  if (btnAllNews) btnAllNews.addEventListener("click", () => openExternalUrl(siteBaseUrl() + "#haberler"));
+  const btnAllServers = document.getElementById("btnAllServers");
+  if (btnAllServers) btnAllServers.addEventListener("click", () => openExternalUrl(siteBaseUrl() + "#sunucular"));
 
   // RAM Slider
   const ramSlider = document.getElementById("ramSlider");
@@ -2501,6 +2543,7 @@ async function handleLaunchGame(opts = {}) {
     version: versionToLaunch,
     loader: activeInst.loader,
     cookie_optimized: state.cookieOptimize,
+    fps_boost: state.fpsBoost,
     ram: state.ram,
     jvm_preset: "aikar"
   };
@@ -4126,7 +4169,7 @@ function pdsDrawerActions(item, cat) {
     link.textContent = "Ana sayfa";
     link.addEventListener("click", (e) => {
       e.preventDefault();
-      window.open(sourceUrl, "_blank", "noopener,noreferrer");
+      openExternalUrl(sourceUrl);
     });
     wrap.appendChild(link);
   }
@@ -6963,4 +7006,425 @@ async function socialStopHostRelay() {
   renderSocial();
   showToast("Host relay kapatıldı.", "info");
   await loadSocialState(true);
+}
+
+// ======================================================================
+// v4.1.0 — SİTE İÇERİĞİ (HABERLER / ÖNERİLEN SUNUCULAR / REKLAMLAR)
+// İçerik backend üzerinden çekilir: GET /api/site/content
+// Dış bağlantılar backend üzerinden açılır: POST /api/open-url
+// ======================================================================
+const SITE_FALLBACK_URL = "https://dogansite.com.tr/cookielauncher/";
+
+function normalizeSiteBase(raw) {
+  const url = safeExternalUrl(raw || SITE_FALLBACK_URL);
+  if (!url) return SITE_FALLBACK_URL;
+  return url.endsWith("/") ? url : url + "/";
+}
+
+function siteBaseUrl() {
+  const raw = state.siteUrl || (state.siteData && state.siteData.site && state.siteData.site.url) || "";
+  return normalizeSiteBase(raw || SITE_FALLBACK_URL);
+}
+
+function safeImageUrl(raw) {
+  const value = String(raw || "").trim();
+  if (!value) return "";
+  const url = safeExternalUrl(value);
+  return url && /^https?:\/\//i.test(url) ? url : "";
+}
+
+function formatSiteDate(raw) {
+  if (!raw) return "";
+  const text = String(raw).trim();
+  const iso = /Z$|[+-]\d\d:?\d\d$/.test(text) ? text : text.replace(" ", "T") + "Z";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  try {
+    return d.toLocaleDateString("tr-TR", { day: "2-digit", month: "long", year: "numeric" });
+  } catch (_) {
+    return d.toLocaleDateString();
+  }
+}
+
+async function openExternalUrl(raw) {
+  const url = safeExternalUrl(raw);
+  if (!url) {
+    showToast("Geçersiz bağlantı.", "error");
+    return false;
+  }
+  const res = await apiPost("/api/open-url", { url }, 8000);
+  if (res && res.success) return true;
+  // Backend'e ulaşılamazsa son çare olarak WebView penceresinde dene.
+  try {
+    const win = window.open(url, "_blank", "noopener,noreferrer");
+    if (win) return true;
+  } catch (_) {}
+  showToast((res && res.error) || "Bağlantı açılamadı.", "error");
+  return false;
+}
+
+async function copyTextToClipboard(text, successMessage) {
+  const value = String(text || "");
+  if (!value) return false;
+  const fallbackCopy = () => {
+    const ta = document.createElement("textarea");
+    ta.value = value;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      const ok = document.execCommand("copy");
+      if (ok) showToast(successMessage || "Panoya kopyalandı.", "success");
+      else showToast("Panoya kopyalanamadı.", "error");
+      return ok;
+    } catch (_) {
+      showToast("Panoya kopyalanamadı.", "error");
+      return false;
+    } finally {
+      ta.remove();
+    }
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    try {
+      await navigator.clipboard.writeText(value);
+      showToast(successMessage || "Panoya kopyalandı.", "success");
+      return true;
+    } catch (_) {
+      return fallbackCopy();
+    }
+  }
+  return fallbackCopy();
+}
+
+async function loadSiteContent(force = false) {
+  if (state.siteLoading) return;
+  state.siteLoading = true;
+  const refreshBtn = document.getElementById("btnRefreshSite");
+  if (refreshBtn) refreshBtn.disabled = true;
+  const firstLoad = !state.siteData;
+  if (firstLoad) {
+    const newsList = document.getElementById("siteNewsList");
+    const serverList = document.getElementById("siteServerList");
+    if (newsList) newsList.innerHTML = `<div class="site-empty">Haberler yükleniyor...</div>`;
+    if (serverList) serverList.innerHTML = `<div class="site-empty">Sunucular yükleniyor...</div>`;
+  }
+  try {
+    const data = await apiGet(`/api/site/content${force ? "?refresh=1" : ""}`, force ? 14000 : 10000);
+    if (data && data.success !== false && (data.site || data.news || data.servers || data.ads)) {
+      state.siteData = data;
+      renderSiteContent(data);
+      if (force) showToast("Site içerikleri yenilendi.", "success");
+    } else if (firstLoad) {
+      renderSiteUnavailable();
+      if (force) showToast("Site içeriklerine şu anda ulaşılamıyor.", "error");
+    }
+  } catch (_) {
+    if (firstLoad) renderSiteUnavailable();
+  } finally {
+    state.siteLoading = false;
+    if (refreshBtn) refreshBtn.disabled = false;
+  }
+}
+
+function renderSiteUnavailable() {
+  const newsList = document.getElementById("siteNewsList");
+  const serverList = document.getElementById("siteServerList");
+  const adSlot = document.getElementById("siteAdSlot");
+  if (newsList) {
+    newsList.innerHTML = `<div class="site-empty">Siteye şu anda ulaşılamıyor. Bağlantınızı kontrol edip <strong>Yenile</strong>'ye basın.</div>`;
+  }
+  if (serverList) {
+    serverList.innerHTML = `<div class="site-empty">Önerilen sunucular yüklenemedi.</div>`;
+  }
+  if (adSlot) {
+    adSlot.hidden = true;
+    adSlot.innerHTML = "";
+  }
+}
+
+function renderSiteContent(data) {
+  const site = (data && data.site) || {};
+  state.siteUrl = normalizeSiteBase(site.url || SITE_FALLBACK_URL);
+  renderSiteNews(Array.isArray(data.news) ? data.news : [], state.siteUrl);
+  renderSiteServers(Array.isArray(data.servers) ? data.servers : []);
+  renderSiteAds(Array.isArray(data.ads) ? data.ads : []);
+}
+
+const SITE_NEWS_ICON_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h13v14H6a2 2 0 0 1-2-2z"/><path d="M17 8h3v9a2 2 0 0 1-2 2h-1z"/><path d="M7 9h7M7 12h7M7 15h5"/></svg>`;
+
+function renderSiteNews(news, baseUrl) {
+  const list = document.getElementById("siteNewsList");
+  if (!list) return;
+  if (!news.length) {
+    list.innerHTML = `<div class="site-empty">Henüz yayınlanmış haber yok.</div>`;
+    return;
+  }
+  list.innerHTML = "";
+  news.slice(0, 4).forEach(item => {
+    const target = safeExternalUrl(item.link_url) || `${baseUrl}haberler/${encodeURIComponent(String(item.id || ""))}`;
+    const thumb = safeImageUrl(item.image_url);
+    const dateText = formatSiteDate(item.published_at);
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "site-news-item" + (item.pinned ? " is-pinned" : "");
+    btn.title = "Haberi sitede aç";
+    btn.innerHTML = `
+      <span class="site-news-thumb${thumb ? "" : " is-icon"}">${thumb ? `<img src="${escapeHtml(thumb)}" alt="" loading="lazy">` : SITE_NEWS_ICON_SVG}</span>
+      <span class="site-news-body">
+        <span class="site-news-meta">${item.pinned ? `<em class="site-pin">Sabit</em>` : ""}${dateText ? `<span>${escapeHtml(dateText)}</span>` : ""}</span>
+        <strong class="site-news-title">${escapeHtml(item.title || "")}</strong>
+        <span class="site-news-summary">${escapeHtml(item.summary || "")}</span>
+      </span>
+      <span class="site-news-arrow" aria-hidden="true">↗</span>
+    `;
+    const img = btn.querySelector(".site-news-thumb img");
+    if (img) {
+      img.addEventListener("error", () => {
+        const wrap = img.parentElement;
+        if (wrap) {
+          wrap.classList.add("is-icon");
+          wrap.innerHTML = SITE_NEWS_ICON_SVG;
+        }
+      });
+    }
+    btn.addEventListener("click", () => openExternalUrl(target));
+    list.appendChild(btn);
+  });
+}
+
+function normalizeRecommendedServerAddress(raw) {
+  let text = String(raw || "").trim();
+  if (!text) return "";
+  text = text.replace(/^minecraft:\/\//i, "").replace(/^mc:\/\//i, "").split("/")[0].trim();
+  if (!text) return "";
+  let withPort = text;
+  if (text.startsWith("[")) {
+    // [ipv6] veya [ipv6]:port
+    if (!/^\[[0-9a-fA-F:]+\]:\d{1,5}$/.test(text)) withPort = `${text.replace(/:+$/, "")}:25565`;
+  } else if (!/:\d{1,5}$/.test(text)) {
+    withPort = `${text}:25565`;
+  }
+  if (!/^[A-Za-z0-9.\-\[\]:]+:\d{1,5}$/.test(withPort)) return "";
+  const port = parseInt(withPort.slice(withPort.lastIndexOf(":") + 1), 10);
+  if (!Number.isFinite(port) || port < 1 || port > 65535) return "";
+  return withPort;
+}
+
+function joinRecommendedServer(item) {
+  const address = normalizeRecommendedServerAddress(item && item.address);
+  if (!address) {
+    showToast("Sunucu adresi geçersiz.", "error");
+    return;
+  }
+  const inst = getActiveInstance();
+  if (!inst) {
+    copyTextToClipboard(address, `Sunucu adresi kopyalandı: ${address} — Katılmak için önce bir profil oluşturun.`);
+    return;
+  }
+  if (state.launchRequested) {
+    showToast("Zaten bir başlatma işlemi sürüyor. Lütfen bekleyin.", "info");
+    return;
+  }
+  const label = (item && item.name) || address;
+  showToast(`"${label}" sunucusuna katılmak için oyun başlatılıyor...`, "info");
+  handleLaunchGame({ quickPlayMultiplayer: address });
+}
+
+function renderSiteServers(servers, baseUrl) {
+  const list = document.getElementById("siteServerList");
+  if (!list) return;
+  if (!servers.length) {
+    list.innerHTML = `<div class="site-empty">Henüz önerilen sunucu yok.</div>`;
+    return;
+  }
+  list.innerHTML = "";
+  servers.slice(0, 6).forEach(item => {
+    const address = normalizeRecommendedServerAddress(item.address) || String(item.address || "");
+    const icon = safeImageUrl(item.icon_url);
+    const initial = (String(item.name || "?").trim().charAt(0) || "?").toUpperCase();
+    const row = document.createElement("div");
+    row.className = "site-server-item" + (item.featured ? " is-featured" : "");
+    row.innerHTML = `
+      <span class="site-server-icon">${icon ? `<img src="${escapeHtml(icon)}" alt="" loading="lazy">` : `<span>${escapeHtml(initial)}</span>`}</span>
+      <span class="site-server-body">
+        <span class="site-server-top">
+          <strong>${escapeHtml(item.name || "Sunucu")}</strong>
+          ${item.featured ? `<em class="site-tag site-tag-gold">Öne çıkan</em>` : ""}
+          ${item.version ? `<em class="site-tag">${escapeHtml(item.version)}</em>` : ""}
+        </span>
+        <span class="site-server-desc">${escapeHtml(item.description || "")}</span>
+        <code class="site-server-address">${escapeHtml(address)}</code>
+      </span>
+      <span class="site-server-actions">
+        <button type="button" class="site-btn site-btn-primary" data-site-action="join">Katıl</button>
+        <button type="button" class="site-btn" data-site-action="copy">Kopyala</button>
+      </span>
+    `;
+    const img = row.querySelector(".site-server-icon img");
+    if (img) {
+      img.addEventListener("error", () => {
+        const wrap = img.parentElement;
+        if (wrap) wrap.innerHTML = `<span>${escapeHtml(initial)}</span>`;
+      });
+    }
+    const joinBtn = row.querySelector('[data-site-action="join"]');
+    if (joinBtn) joinBtn.addEventListener("click", () => joinRecommendedServer(item));
+    const copyBtn = row.querySelector('[data-site-action="copy"]');
+    if (copyBtn) {
+      copyBtn.addEventListener("click", () => {
+        const safeAddress = normalizeRecommendedServerAddress(item.address) || String(item.address || "");
+        copyTextToClipboard(safeAddress, `Sunucu adresi kopyalandı: ${safeAddress}`);
+      });
+    }
+    list.appendChild(row);
+  });
+}
+
+function renderSiteAds(ads) {
+  const slot = document.getElementById("siteAdSlot");
+  if (!slot) return;
+  const items = (ads || []).filter(ad => ad && (ad.title || ad.image_url));
+  if (!items.length) {
+    slot.hidden = true;
+    slot.innerHTML = "";
+    return;
+  }
+  const ad = items[0];
+  const clickUrl = safeExternalUrl(ad.click_url) || safeExternalUrl(ad.link_url);
+  const media = safeImageUrl(ad.image_url);
+  slot.hidden = false;
+  slot.innerHTML = `
+    <div class="site-ad" role="complementary" aria-label="Reklam">
+      ${media ? `<img class="site-ad-img" src="${escapeHtml(media)}" alt="" loading="lazy">` : ""}
+      <div class="site-ad-body">
+        <span class="site-ad-label">Reklam</span>
+        <strong class="site-ad-title">${escapeHtml(ad.title || "")}</strong>
+        ${ad.description ? `<span class="site-ad-desc">${escapeHtml(ad.description)}</span>` : ""}
+      </div>
+      ${clickUrl ? `<button type="button" class="site-btn site-btn-primary site-ad-cta">${escapeHtml(ad.cta_label || "İncele")}</button>` : ""}
+    </div>
+  `;
+  const img = slot.querySelector(".site-ad-img");
+  if (img) img.addEventListener("error", () => img.remove());
+  const cta = slot.querySelector(".site-ad-cta");
+  if (cta) cta.addEventListener("click", () => openExternalUrl(clickUrl));
+}
+
+// ======================================================================
+// v4.1.0 — YILBAŞI TEMASI (açılıp kapatılabilir, tercih kalıcı)
+// ======================================================================
+const NEWYEAR_THEME_KEY = "cl_theme_newyear";
+let newYearEnabled = false;
+let newYearSnow = null;
+
+function initTheme() {
+  let stored = "0";
+  try {
+    stored = localStorage.getItem(NEWYEAR_THEME_KEY) || "0";
+  } catch (_) {}
+  applyNewYearTheme(stored === "1", false);
+}
+
+function applyNewYearTheme(enabled, announce = false) {
+  newYearEnabled = !!enabled;
+  const root = document.documentElement;
+  if (newYearEnabled) root.setAttribute("data-theme", "newyear");
+  else root.removeAttribute("data-theme");
+  try {
+    localStorage.setItem(NEWYEAR_THEME_KEY, newYearEnabled ? "1" : "0");
+  } catch (_) {}
+  const btn = document.getElementById("btnNewYearTheme");
+  if (btn) {
+    btn.setAttribute("aria-pressed", newYearEnabled ? "true" : "false");
+    btn.classList.toggle("is-active", newYearEnabled);
+    const label = btn.querySelector("span");
+    if (label) label.textContent = newYearEnabled ? "Yılbaşı: Açık" : "Yılbaşı";
+  }
+  const canvas = document.getElementById("newyearSnow");
+  if (canvas) canvas.classList.toggle("is-active", newYearEnabled);
+  if (newYearEnabled) startNewYearSnow();
+  else stopNewYearSnow();
+  if (announce) {
+    showToast(newYearEnabled ? "Yılbaşı teması açıldı." : "Yılbaşı teması kapatıldı.", "info");
+  }
+}
+
+function stopNewYearSnow() {
+  const snow = newYearSnow;
+  if (snow) {
+    if (snow.raf) cancelAnimationFrame(snow.raf);
+    if (snow.onResize) window.removeEventListener("resize", snow.onResize);
+    try {
+      snow.ctx.clearRect(0, 0, snow.canvas.width, snow.canvas.height);
+    } catch (_) {}
+  }
+  newYearSnow = null;
+}
+
+function startNewYearSnow() {
+  const canvas = document.getElementById("newyearSnow");
+  if (!canvas) return;
+  stopNewYearSnow();
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  const reduced = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const snow = { raf: 0, w: 1, h: 1, flakes: [], onResize: null, ctx, canvas, reduced };
+
+  const makeFlake = (initial) => {
+    const depth = Math.random();
+    return {
+      x: Math.random() * snow.w,
+      y: initial ? Math.random() * snow.h : -12,
+      r: 1 + depth * 2.4,
+      speed: 0.3 + depth * 1.1,
+      drift: (Math.random() - 0.5) * 0.35,
+      phase: Math.random() * Math.PI * 2,
+      sway: 0.3 + Math.random() * 0.8,
+      alpha: 0.3 + depth * 0.5
+    };
+  };
+
+  const paint = (advance) => {
+    ctx.clearRect(0, 0, snow.w, snow.h);
+    for (const f of snow.flakes) {
+      if (advance) {
+        f.phase += 0.01 + f.speed * 0.004;
+        f.y += f.speed;
+        f.x += f.drift + Math.sin(f.phase) * f.sway * 0.4;
+        if (f.y > snow.h + 10) { f.y = -10; f.x = Math.random() * snow.w; }
+        if (f.x < -12) f.x = snow.w + 12;
+        if (f.x > snow.w + 12) f.x = -12;
+      }
+      ctx.beginPath();
+      ctx.fillStyle = `rgba(255,255,255,${f.alpha.toFixed(3)})`;
+      ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  };
+
+  const loop = () => {
+    if (!newYearSnow || newYearSnow !== snow) return;
+    paint(true);
+    snow.raf = requestAnimationFrame(loop);
+  };
+
+  const resize = () => {
+    snow.w = Math.max(1, window.innerWidth);
+    snow.h = Math.max(1, window.innerHeight);
+    canvas.width = Math.floor(snow.w * dpr);
+    canvas.height = Math.floor(snow.h * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const count = reduced ? 16 : Math.max(24, Math.min(64, Math.round(snow.w / 24)));
+    snow.flakes = Array.from({ length: count }, () => makeFlake(true));
+    if (reduced) paint(false);
+  };
+
+  snow.onResize = resize;
+  newYearSnow = snow;
+  resize();
+  window.addEventListener("resize", resize);
+  if (!reduced) snow.raf = requestAnimationFrame(loop);
 }

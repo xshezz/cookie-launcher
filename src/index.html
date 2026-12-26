@@ -7,11 +7,16 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+  <canvas id="newyearSnow" class="newyear-snow" aria-hidden="true"></canvas>
   <!-- =================== BAŞLIK ÇUBUĞU (TITLEBAR) =================== -->
   <header class="titlebar">
     <div class="titlebar-left">
       <span class="titlebar-name">Cookie<span class="titlebar-slash">/</span>Launcher</span>
       <span class="titlebar-tag">Java Edition</span>
+      <button class="btn-titlebar-action btn-newyear" id="btnNewYearTheme" type="button" aria-pressed="false" title="Yılbaşı temasını aç/kapat">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 2v20M2 12h20M4.9 4.9l14.2 14.2M19.1 4.9 4.9 19.1"/><path d="m12 6 1.2 2.8L16 10l-2.8 1.2L12 14l-1.2-2.8L8 10l2.8-1.2z" fill="currentColor" stroke="none"/></svg>
+        <span>Yılbaşı</span>
+      </button>
       <div class="quick-dropdown">
         <button class="btn-titlebar-action" id="btnQuickFolders" aria-haspopup="true" aria-expanded="false">
           <span>Klasörler</span>
@@ -248,6 +253,22 @@
                 </label>
               </div>
 
+              <div class="optimize-banner-row fps-boost-row" id="fpsBoostCard">
+                <div class="opt-banner-left">
+                  <span class="opt-lightning fps-lightning" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 4.5 13.5H11l-1 8.5 8.5-11.5H12z"/></svg>
+                  </span>
+                  <div class="opt-banner-text">
+                    <span class="opt-banner-title">Turbo FPS <em class="fps-tag">YENİ</em></span>
+                    <span class="opt-banner-desc">Sodium, Lithium, FerriteCore, ImmediatelyFast, EntityCulling, Krypton, Dynamic FPS, C2ME, Noisium, ModernFix + optimize <code>options.txt</code> ayarları.</span>
+                  </div>
+                </div>
+                <label class="toggle-switch" title="Turbo FPS modunu aç/kapat">
+                  <input type="checkbox" id="fpsBoostToggle" checked aria-label="Turbo FPS modunu aç/kapat">
+                  <span class="toggle-slider"></span>
+                </label>
+              </div>
+
               <div class="form-group ram-group">
                 <div class="label-row">
                   <label for="ramSlider">Ayrılan bellek</label>
@@ -267,10 +288,54 @@
               <div class="settings-meta">
                 <span class="settings-meta-item"><span class="status-indicator" aria-hidden="true"></span><span id="settingsCoreText">Hazır</span></span>
                 <span class="settings-meta-item mono" id="settingsApiText">127.0.0.1:18420</span>
-                <span class="settings-meta-item mono">v4.0.0</span>
+                <span class="settings-meta-item mono">v4.1.0</span>
               </div>
             </section>
           </div>
+
+          <!-- =================== SİTE: HABERLER / SUNUCULAR / REKLAM =================== -->
+          <section class="play-site" id="playSiteSection" aria-label="Haberler, önerilen sunucular ve kampanyalar">
+            <div class="site-head">
+              <div>
+                <span class="eyebrow">dogansite.com.tr</span>
+                <h2 class="site-heading">Haberler, sunucular &amp; fırsatlar</h2>
+              </div>
+              <div class="site-head-actions">
+                <button class="btn-quiet" id="btnRefreshSite" type="button" title="İçerikleri siteden yeniden çek">Yenile</button>
+                <button class="btn-quiet site-link-btn" id="btnOpenSite" type="button" title="İndirme ve haber sayfasını tarayıcıda aç">Siteyi aç ↗</button>
+              </div>
+            </div>
+
+            <div id="siteAdSlot" class="site-ad-slot" hidden></div>
+
+            <div class="site-grid">
+              <section class="panel site-panel" aria-labelledby="siteNewsTitle">
+                <div class="panel-head site-panel-head">
+                  <div>
+                    <h3 class="panel-title" id="siteNewsTitle">Haberler</h3>
+                    <span class="panel-sub">Son duyurular ve sürüm notları</span>
+                  </div>
+                  <button class="btn-quiet" id="btnAllNews" type="button">Tümü ↗</button>
+                </div>
+                <div class="site-news-list" id="siteNewsList">
+                  <div class="site-empty">Haberler yükleniyor...</div>
+                </div>
+              </section>
+
+              <section class="panel site-panel" aria-labelledby="siteServersTitle">
+                <div class="panel-head site-panel-head">
+                  <div>
+                    <h3 class="panel-title" id="siteServersTitle">Önerilen Sunucular</h3>
+                    <span class="panel-sub">Tek tıkla katıl veya adresi kopyala</span>
+                  </div>
+                  <button class="btn-quiet" id="btnAllServers" type="button">Tümü ↗</button>
+                </div>
+                <div class="site-server-list" id="siteServerList">
+                  <div class="site-empty">Sunucular yükleniyor...</div>
+                </div>
+              </section>
+            </div>
+          </section>
         </div>
       </section>
 
@@ -559,7 +624,7 @@
       <span class="mono" id="statusApiText">127.0.0.1:18420</span>
     </div>
     <div class="status-center mono">Ctrl+1–6 sekmeler · Ctrl+K ara · ? kısayollar</div>
-    <div class="status-right mono">v4.0.0 · Java Edition</div>
+    <div class="status-right mono">v4.1.0 · Java Edition</div>
   </footer>
 
   <!-- =================== TAM EKRAN: PROFİL DETAY =================== -->

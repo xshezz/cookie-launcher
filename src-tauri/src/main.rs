@@ -133,7 +133,7 @@ fn assign_backend_kill_job(child: &Child) {
 }
 
 /// backend/server.py ile ayni olmali.
-const API_VERSION: u64 = 19;
+const API_VERSION: u64 = 20;
 const BACKEND_PORTS: [u16; 6] = [18420, 18421, 18422, 18423, 18424, 18425];
 
 static BACKEND_CHILD: Mutex<Option<Child>> = Mutex::new(None);
