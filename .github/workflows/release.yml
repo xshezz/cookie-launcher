@@ -56,12 +56,12 @@ jobs:
       - name: Build standalone backend core (Python gerekmeden calisir)
         run: |
           python -m pip install --upgrade pip
-          pip install pyinstaller requests minecraft-launcher-lib urllib3 certifi
+          pip install pyinstaller requests minecraft-launcher-lib urllib3 certifi noiseprotocol
           # --collect-data certifi: kok sertifika demetini (cacert.pem) pakete
           # gomer. macOS/Windows'ta paketlenmis Python sistem CA'larini
           # goremedigi icin bu olmadan Modrinth/Mojang istekleri
           # SSLCertVerificationError ile basarisiz olup listeler bos geliyordu.
-          pyinstaller --onefile --name cookielauncher-core --collect-data certifi --distpath backend --workpath build/pyinstaller --specpath build backend/server.py
+          pyinstaller --onefile --name cookielauncher-core --collect-data certifi --hidden-import noise --collect-all noise --distpath backend --workpath build/pyinstaller --specpath build backend/server.py
 
       - name: Build Tauri App (Produces Windows Setup.exe on windows-latest)
         uses: tauri-apps/tauri-action@v0
@@ -71,24 +71,24 @@ jobs:
           tagName: v__VERSION__
           releaseName: "CookieLauncher v__VERSION__"
           releaseBody: |
-            Acik kaynak, hafif Minecraft baslatici (Tauri + Python cekirdek, GPL-3.0).
+            Açık kaynak, hafif Minecraft başlatıcı (Tauri + Python çekirdek, GPL-3.0).
 
             **Paketler**
-            - **Windows:** Kurulum (.exe) -- gomulu cekirdek sayesinde Python gerekmez
+            - **Windows:** Kurulum (.exe) — gömülü çekirdek sayesinde Python gerekmez
             - **Linux:** AppImage / .deb / .rpm
-            - **macOS:** .dmg (Apple Silicon) ve .dmg (Intel) -- *deneysel*
+            - **macOS:** .dmg (Apple Silicon) ve .dmg (Intel) — *deneysel*
 
             > **macOS notu:** DMG paketleri imzasız ve notarize edilmemiştir; nedeni Apple Developer
-            > Program uyeliginin (**99 $/yil**) karsilanamamasi olustur. Ilk acilisita Gatekeeper
-            > "gelistirici dogrulanamiyor" uyariis verir. **Sag tik -> "Ac" macOS 15 (Sequoia) ve
-            > sonrasinda artık calismaz.** Su iki yoldan birini kullanin: (1) Terminal:
+            > Program üyeliğinin (**99 $/yıl**) karşılanamamasıdır. İlk açılışta Gatekeeper
+            > "geliştirici doğrulanamıyor" uyarısı verir. **Sağ tık → "Aç" macOS 15 (Sequoia) ve
+            > sonrasında artık çalışmaz.** Şu iki yoldan birini kullanın: (1) Terminal:
             > `xattr -dr com.apple.quarantine /Applications/CookieLauncher.app`
-            > (2) Sistem Ayarları -> Gizlilik ve Guvenlik -> "Yine de Ac".
-            > Uygulama GPL-3.0 acik kaynaktir; dileyen kaynak koddan derleyebilir.
-            > macOS derlemeleri gelistirici tarafindan test edilmemistir; sorun bildirirseniz seviniriz.
+            > (2) Sistem Ayarları → Gizlilik ve Güvenlik → "Yine de Aç".
+            > Uygulama GPL-3.0 açık kaynaktır; dileyen kaynak koddan derleyebilir.
+            > macOS derlemeleri geliştirici tarafından test edilmemiştir; sorun bildirirseniz seviniriz.
 
-            Mod kaynagi Modrinth'tir. Minecraft, Mojang Synergies AB'nin ticari markasidir;
-            bu proje Mojang/Microsoft ile baglantili, sponsorlu veya onayli degildir.
+            Mod kaynağı Modrinth'tir. Minecraft, Mojang Synergies AB'nin ticari markasıdır;
+            bu proje Mojang/Microsoft ile bağlantılı, sponsorlu veya onaylı değildir.
           releaseDraft: false
           prerelease: false
 

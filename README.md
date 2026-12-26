@@ -1,4 +1,4 @@
-# Cookie Launcher 🍪 (Tauri v2 · v3.0.0)
+# Cookie Launcher 🍪 (Tauri v2 · v4.0.0)
 
 Açık kaynak, hafif ve modern bir **Minecraft: Java Edition** başlatıcısı — Tauri (Rust) kabuk + Python çekirdek.
 
@@ -6,7 +6,7 @@ Açık kaynak, hafif ve modern bir **Minecraft: Java Edition** başlatıcısı �
 
 ## ✨ Özellikler
 
-- **🎨 Özgün Tasarım Sistemi:** Kalıcı sol rail navigasyonu, cam (glassmorphism) yüzeyler, amber/karanlık tema, akıcı mikro animasyonlar ve AA kontrast.
+- **🎨 Özgün Tasarım Sistemi:** Kalıcı sol rail, koyu çikolata yüzeyler, krem tipografi, karamel başlatma aksiyonu, voksel cookie maskotu ve piksel wordmark; klavye kısayolları, görünür focus ve opak yüzeylerde AA kontrast.
 - **⚡ Hafif Mimarî (ölçüm iddiası yok):** Electron/Chromium paketi yoktur; arayüz işletim sisteminin kendi webview'inde (Tauri/Rust) çalışır, indirme ve başlatma işleri hafif bir Python çekirdeğine aittir. Reklam ve telemetri içermez.
 - **🌐 Dahili Modrinth Mağazası:**
   - Canlı arama, kategori filtreleri (Modlar, Shaderlar, Doku Paketleri, Modpackler).
@@ -25,6 +25,24 @@ Açık kaynak, hafif ve modern bir **Minecraft: Java Edition** başlatıcısı �
   - Klasörleri doğrudan işletim sistemi dosya yöneticisinde açma.
 - **📜 Canlı Terminal / Konsol:**
   - Oyunun tüm Java çıktılarını ve çökme raporlarını gerçek zamanlı izleme.
+- **👥 Arkadaşlar (relay gerekir):**
+  - Arkadaş koduyla ekleme/çıkarma, karşılıklı istekler ve canlı çevrimiçi durum.
+  - Minecraft dünyasını LAN'a açıp arkadaşlara tek tıkla davet etme.
+  - Arkadaşın dünyasına `quickPlayMultiplayer` ile doğrudan katılma.
+  - Oyun trafiği host'ta kalır; sadece küçük bir relay üzerinden taşınır.
+  - "Dünyayı paylaş"a basınca relay yoksa **otomatik** başlar; ücretsiz `bore.pub`
+    tüneli açılır, arkadaş adresi ekranda kopyalanabilir. Harici `bore.exe`
+    gerekmez; tünel saf Python istemcisiyle kurulur.
+  - **CL1 davet kodu**, `cl://join/...` deep link, panodan davet yakalama,
+    token'lı binary TCP handshake.
+  - Opsiyonel **Worker + KV** ile kısa kod: port değişse bile oda kodu sabit kalır;
+    Worker yoksa uzun kod fallback.
+  - **Noise_XX** uçtan uca şifreleme: host/guest Minecraft trafiği `bore.pub`
+    üzerinden şifreli akar; relay sadece frame taşır.
+  - **P2P öncelikli hibrit:** STUN ile UDP delme denenir; 3 sn içinde olmazsa
+    otomatik olarak şifreli bore.pub relay'ine düşer.
+  - Kurulum ve güvenlik: [`docs/SOCIAL.md`](docs/SOCIAL.md). Windows iki makine testi için:
+[`docs/WINDOWS_SMOKE.md`](docs/WINDOWS_SMOKE.md).
 
 ---
 
@@ -68,6 +86,42 @@ cookie-launcher-tauri/
 ---
 
 ---
+
+## 👥 Arkadaşlar / Relay
+
+Arkadaş özelliği için küçük bir relay servisi gerekir. VPS istemiyorsan
+relay'i kendi bilgisayarında çalıştırıp ücretsiz `bore.pub` tüneliyle
+arkadaşlarına açabilirsin: `python3 backend/share_relay.py`.
+Ayrıntılar: [`docs/SOCIAL.md`](docs/SOCIAL.md). Windows iki makine testi için:
+[`docs/WINDOWS_SMOKE.md`](docs/WINDOWS_SMOKE.md).
+
+Yerel test:
+
+```bash
+python3 backend/social_relay.py --host 127.0.0.1 --control-port 19021 --tunnel-port 19022
+```
+
+Launcher'da **Arkadaşlar → Bağlantı** ekranından relay adresini girin. İnternet
+üzerinden kullanırken TLS'i açın; ayrıntılar ve VPS/systemd örneği:
+[`docs/SOCIAL.md`](docs/SOCIAL.md). Windows iki makine testi için:
+[`docs/WINDOWS_SMOKE.md`](docs/WINDOWS_SMOKE.md).
+
+---
+
+## 🎨 Arayüz ve Deneyim
+
+- **"Cocoa Craft" arayüzü:** koyu çikolata zemin, krem tipografi, karamel vurgu;
+  piksel wordmark, voksel cookie maskotu ve bevel ana aksiyonlar.
+  Cam efekti, mor-mavi gradyan ve yeşil başlatma düğmesi yok.
+- **Tam genişlik Oyna ekranı:** profil, sürüm ve tek "Oyna" aksiyonu sinematik
+  hero içinde; alt satırda son dünyalar, hızlı klasör eylemleri ve oyun ayarları.
+- **Profil arama / sıralama:** ada, mod sayısına veya son oynanma zamanına göre filtrele.
+- **Gerçek galeri:** ekran görüntüleri küçük resim olarak yüklenir; tıklayınca büyütülür.
+- **Konsol araçları:** panoya kopyala, `.log` olarak dışa aktar, otomatik kaydırmayı kapat.
+- **Klavye kısayolları:** `Ctrl+1–6` sekmeler, `Ctrl+K` arama, `Enter` başlat, `?` yardım.
+- **Güvenlik ve dayanıklılık:** loopback API için origin/Host doğrulaması, gövde boyutu
+  sınırı, güvenli dosya adı/symlink kontrolleri, atomik profil yazımı ve yarım kalan
+  kurulumların açılışta kurtarılması.
 
 ## 🆕 v3.0 Öne Çıkanlar
 

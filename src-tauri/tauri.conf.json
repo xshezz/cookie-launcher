@@ -19,11 +19,20 @@
         "resizable": true,
         "decorations": false,
         "transparent": false,
+        "backgroundColor": "#120d0a",
+        "dragDropEnabled": false,
         "center": true
       }
     ],
     "security": {
-      "csp": null
+      "csp": "default-src 'self' blob:; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: http://127.0.0.1:* http://localhost:*; font-src 'self'; connect-src 'self' http://127.0.0.1:* http://localhost:*; media-src 'self' https:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+    }
+  },
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": ["cl"]
+      }
     }
   },
   "bundle": {
